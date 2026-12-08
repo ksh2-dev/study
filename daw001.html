@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini DAW - 録再＆保存テスト</title>
+  <style>
+    body { font-family: sans-serif; background: #18181b; color: #f4f4f5; padding: 20px; }
+    button { padding: 14px 18px; font-size: 16px; border: none; border-radius: 8px; margin: 6px 4px; cursor: pointer; font-weight: bold; }
+    .rec { background: #ef4444; color: white; }
+    .stop { background: #71717a; color: white; }
+    .play { background: #22c55e; color: white; }
+    .save { background: #3b82f6; color: white; }
+    button:disabled { opacity: 0.4; }
+    #log { background: #27272a; padding: 12px; border-radius: 8px; margin-top: 16px; font-size: 14px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>🎙️ 録再＆ストレージ実験</h2>
+  <div>
+    <button id="btnRec" class="rec">● 録音</button>
+    <button id="btnStop" class="stop" disabled>■ 停止</button>
+    <button id="btnPlay" class="play" disabled>▶ 再生</button>
+  </div>
+  <div>
+    <button id="btnSaveDB" class="save" disabled>💾 ブラウザに保存</button>
+    <button id="btnLoadDB" class="save">📂 前回データを復元</button>
+    <button id="btnDownload" class="save" disabled>⬇️ WAV書き出し</button>
+  </div>
+  <div id="log">準備完了（「● 録音」を押してください）</div>
+
+  <script>
+    let audioCtx;
+    let mediaRecorder;
+    let chunks = [];
+    let currentBuffer = null; // DAW編集用の生波形データ (AudioBuffer)
+
+    const log = (msg) => document.getElementById('log').innerText = msg;
+    const getCtx = () => audioCtx || (audioCtx = new (window.AudioContext || window.webkitAudioContext)());
+
+    // 1. 録音開始
+    document.getElementById('btnRec').onclick = async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream);
+      chunks = [];
+      mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+      mediaRecorder.onstop = async () => {
+        const blob = new Blob(chunks, { type: mediaRecorder.mimeType });
+        const arrayBuf = await blob.arrayBuffer();
+        currentBuffer = await getCtx().decodeAudioData(arrayBuf);
+        log(`録音完了！ 長さ: ${currentBuffer.duration.toFixed(2)}秒 / サンプルレート: ${currentBuffer.sampleRate}Hz`);
+        enableActions(true);
+      };
+      mediaRecorder.start();
+      document.getElementById('btnRec').disabled = true;
+      document.getElementById('btnStop').disabled = false;
+      log('🔴 録音中...');
+    };
+
+    // 2. 録音停止
+    document.getElementById('btnStop').onclick = () => {
+      mediaRecorder.stop();
+      mediaRecorder.stream.getTracks().forEach(t => t.stop());
+      document.getElementById('btnRec').disabled = false;
+      document.getElementById('btnStop').disabled = true;
+    };
+
+    // 3. Web Audio API で再生（ここがDAWの再生エンジンの基本）
+    document.getElementById('btnPlay').onclick = () => {
+      if (!currentBuffer) return;
+      const ctx = getCtx();
+      const src = ctx.createBufferSource();
+      src.buffer = currentBuffer;
+      src.connect(ctx.destination);
+      src.start();
+      log('▶️ 再生中...');
+    };
+
+    // 4. IndexedDB に生波形(Float32Array)を保存
+    document.getElementById('btnSaveDB').onclick = () => {
+      const req = indexedDB.open('MiniDawDB', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('tracks');
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('tracks', 'readwrite');
+        tx.objectStore('tracks').put({
+          sampleRate: currentBuffer.sampleRate,
+          pcm: currentBuffer.getChannelData(0) // モノラル波形配列をそのまま保存
+        }, 'track1');
+        tx.oncomplete = () => log('💾 ブラウザ(IndexedDB)に保存しました！リロードしても復元できます。');
+      };
+    };
+
+    // 5. IndexedDB から復元
+    document.getElementById('btnLoadDB').onclick = () => {
+      const req = indexedDB.open('MiniDawDB', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('tracks');
+      req.onsuccess = () => {
+        const tx = req.result.transaction('tracks', 'readonly');
+        const getReq = tx.objectStore('tracks').get('track1');
+        getReq.onsuccess = () => {
+          const data = getReq.result;
+          if (!data) return log('⚠️ 保存データがありません');
+          const buf = getCtx().createBuffer(1, data.pcm.length, data.sampleRate);
+          buf.copyToChannel(data.pcm, 0);
+          currentBuffer = buf;
+          enableActions(true);
+          log(`📂 復元成功！ 長さ: ${currentBuffer.duration.toFixed(2)}秒`);
+        };
+      };
+    };
+
+    // 6. WAVファイルとしてスマホに保存
+    document.getElementById('btnDownload').onclick = () => {
+      const wavBlob = audioBufferToWav(currentBuffer);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(wavBlob);
+      a.download = 'track1.wav';
+      a.click();
+      log('⬇️ track1.wav をダウンロードしました');
+    };
+
+    function enableActions(flag) {
+      document.getElementById('btnPlay').disabled = !flag;
+      document.getElementById('btnSaveDB').disabled = !flag;
+      document.getElementById('btnDownload').disabled = !flag;
+    }
+
+    // Float32Array -> WAV変換ユーティリティ
+    function audioBufferToWav(buffer) {
+      const pcm = buffer.getChannelData(0);
+      const wavBuf = new ArrayBuffer(44 + pcm.length * 2);
+      const view = new DataView(wavBuf);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, 'RIFF'); view.setUint32(4, 36 + pcm.length * 2, true); writeStr(8, 'WAVE');
+      writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true); view.setUint32(24, buffer.sampleRate, true);
+      view.setUint32(28, buffer.sampleRate * 2, true); view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true); writeStr(36, 'data'); view.setUint32(40, pcm.length * 2, true);
+      for (let i = 0; i < pcm.length; i++) {
+        const s = Math.max(-1, Math.min(1, pcm[i]));
+        view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      return new Blob([wavBuf], { type: 'audio/wav' });
+    }
+  </script>
+</body>
+</html>
