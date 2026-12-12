@@ -40,7 +40,17 @@
 
     // 1. 録音開始
     document.getElementById('btnRec').onclick = async () => {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // 修正前
+      //const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      // 修正後：通話用の補正機能をすべてオフにする
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false, // エコーキャンセルをオフ
+          noiseSuppression: false, // ノイズ抑制をオフ（こもりの主犯）
+        autoGainControl: false   // 自動音量調整をオフ
+       }
+      });
       mediaRecorder = new MediaRecorder(stream);
       chunks = [];
       mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
