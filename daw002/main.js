@@ -57,6 +57,24 @@ padDiv.append(
   makeBtn('🥁 HiHat', '#eab308', () => engine.hitPad('hihat'))
 );
 
+const padDiv2 = document.createElement('div');
+padDiv2.style.marginTop = '12px';
+padDiv2.append(
+  makeBtn('🥁 BD', '#3b82f6', () => engine.hitPad('bd')),
+  makeBtn('🥁 SD', '#8b5cf6', () => engine.hitPad('sd')),
+  makeBtn('🥁 CH', '#eab308', () => engine.hitPad('maraca')),
+  makeBtn('🥁 OH', '#eab308', () => engine.hitPad('cy'))
+);
+
+const padDiv3 = document.createElement('div');
+padDiv3.style.marginTop = '12px';
+padDiv3.append(
+  makeBtn('🥁 LT', '#3b82f6', () => engine.hitPad('low_conga')),
+  makeBtn('🥁 HT', '#8b5cf6', () => engine.hitPad('high_conga')),
+  makeBtn('🥁 RM', '#eab308', () => engine.hitPad('click')),
+  makeBtn('🥁 CL', '#eab308', () => engine.hitPad('claves'))
+);
+
 // 3. レイテンシ調整スライダー
 const slidersDiv = document.createElement('div');
 slidersDiv.append(
@@ -65,4 +83,5 @@ slidersDiv.append(
   makeSlider('BPM（テンポ）', 60, 180, engine.bpm, ' BPM', (v) => engine.bpm = v)
 );
 
-app.append(transportDiv, padDiv, slidersDiv, logBox);
+app.append(transportDiv, padDiv, padDiv2, padDiv3,
+           slidersDiv, logBox);
