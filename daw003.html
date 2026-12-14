@@ -16,7 +16,7 @@
     padding: 0;
     width: 100%;
     height: 100%;
-    background-color: #1a1a1a;
+    background-color: #141414;
     color: #fff;
     font-family: sans-serif;
     display: flex;
@@ -25,7 +25,7 @@
   }
   #header {
     height: 40px;
-    background: #111;
+    background: #0d0d0d;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -35,18 +35,23 @@
     flex-shrink: 0;
   }
   #status {
-    color: #ffeb3b;
+    color: #ff5252;
     font-weight: bold;
   }
+  /* 指板エリア：幅2/3・右寄せ */
   #fretboard {
     position: relative;
+    width: 66.7%;
+    margin-left: auto;
     flex: 3;
     background: #3e2723;
     display: flex;
     flex-direction: column;
+    border-left: 3px solid #261612;
     border-bottom: 6px solid #cfd8dc;
   }
   .fret {
+    width: 100%;
     flex: 1;
     border-bottom: 2px solid #9e9e9e;
     position: relative;
@@ -55,18 +60,20 @@
   }
   .fret-num {
     position: absolute;
-    left: 6px;
+    left: -22px; /* 指板のすぐ左外側に配置 */
     font-size: 11px;
     color: rgba(255,255,255,0.5);
     pointer-events: none;
+    width: 18px;
+    text-align: right;
   }
   .dot {
     position: absolute;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     background: rgba(255,255,255,0.25);
     border-radius: 50%;
     pointer-events: none;
@@ -74,27 +81,32 @@
   .dot.double-left { left: 37.5%; }
   .dot.double-right { left: 62.5%; }
 
+  /* ピッキングエリア：幅2/3・右寄せ */
   #picking-area {
     position: relative;
+    width: 66.7%;
+    margin-left: auto;
     flex: 1.2;
-    background: #212121;
+    background: #1f1f1f;
+    border-left: 3px solid #111;
     display: flex;
     align-items: center;
     justify-content: center;
   }
   #picking-label {
-    color: rgba(255,255,255,0.2);
-    font-size: 18px;
+    color: rgba(255,255,255,0.15);
+    font-size: 15px;
     font-weight: bold;
     letter-spacing: 2px;
     pointer-events: none;
   }
 
+  /* 弦の描画：幅2/3・右寄せ */
   #strings-overlay {
     position: absolute;
     top: 40px;
-    left: 0;
-    width: 100%;
+    right: 0;
+    width: 66.7%;
     height: calc(100% - 40px);
     pointer-events: none;
     display: flex;
@@ -113,18 +125,18 @@
     background: linear-gradient(90deg, #757575, #e0e0e0, #757575);
     box-shadow: 2px 0 4px rgba(0,0,0,0.6);
   }
-  .string-lane[data-str="0"] .string-line { width: 6px; }
-  .string-lane[data-str="1"] .string-line { width: 5px; }
-  .string-lane[data-str="2"] .string-line { width: 4px; }
-  .string-lane[data-str="3"] .string-line { width: 3px; }
+  .string-lane[data-str="0"] .string-line { width: 5px; }
+  .string-lane[data-str="1"] .string-line { width: 4px; }
+  .string-lane[data-str="2"] .string-line { width: 3.5px; }
+  .string-lane[data-str="3"] .string-line { width: 2.5px; }
 
   .vibrate {
     animation: shake 0.15s ease-out;
     background: #ffeb3b !important;
   }
   @keyframes shake {
-    0% { transform: translateX(-50%) translateX(-4px); }
-    25% { transform: translateX(-50%) translateX(4px); }
+    0% { transform: translateX(-50%) translateX(-3px); }
+    25% { transform: translateX(-50%) translateX(3px); }
     50% { transform: translateX(-50%) translateX(-2px); }
     75% { transform: translateX(-50%) translateX(2px); }
     100% { transform: translateX(-50%) translateX(0); }
@@ -132,8 +144,8 @@
 
   .finger-marker {
     position: fixed;
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     background: rgba(0, 230, 118, 0.9);
     border: 2px solid #fff;
     border-radius: 50%;
@@ -147,13 +159,13 @@
 
 <div id="header">
   <span>4-String Bass (E-A-D-G)</span>
-  <span id="status">Tap anywhere to start</span>
+  <span id="status">JS Not Loaded</span>
 </div>
 
 <div id="fretboard"></div>
 
 <div id="picking-area">
-  <div id="picking-label">PICKING ZONE</div>
+  <div id="picking-label">PICKING</div>
 </div>
 
 <div id="strings-overlay">
@@ -165,19 +177,21 @@
 
 <script>
   const NUM_FRETS = 12;
-  const OPEN_NOTES = [41.20, 55.00, 73.42, 98.00]; // E1, A1, D2, G2 (Hz)
+  const OPEN_NOTES = [41.20, 55.00, 73.42, 98.00];
   const fretboardEl = document.getElementById('fretboard');
   const pickingEl = document.getElementById('picking-area');
   const statusEl = document.getElementById('status');
   const stringLines = document.querySelectorAll('.string-line');
 
-  // フレット生成（修正済み）
-  const dotFrets =;
+  statusEl.textContent = "Tap to start";
+  statusEl.style.color = "#ffeb3b";
+
+  // フレット生成
   for (let f = 1; f <= NUM_FRETS; f++) {
     const fretDiv = document.createElement('div');
     fretDiv.className = 'fret';
     fretDiv.innerHTML = `<span class="fret-num">${f}</span>`;
-    if (dotFrets.includes(f)) {
+    if (f === 3 || f === 5 || f === 7 || f === 9) {
       fretDiv.innerHTML += `<div class="dot"></div>`;
     } else if (f === 12) {
       fretDiv.innerHTML += `<div class="dot double-left"></div><div class="dot double-right"></div>`;
@@ -185,7 +199,6 @@
     fretboardEl.appendChild(fretDiv);
   }
 
-  // Web Audio API セットアップ
   let audioCtx = null;
   function initAudio() {
     if (!audioCtx) {
@@ -195,11 +208,10 @@
     if (audioCtx.state === 'suspended') {
       audioCtx.resume();
     }
-    statusEl.textContent = "Audio Ready (" + audioCtx.state + ")";
+    statusEl.textContent = "Audio: " + audioCtx.state;
     statusEl.style.color = "#00e676";
   }
 
-  // ベース発音関数
   function playNote(stringIndex, fret) {
     initAudio();
     const freq = OPEN_NOTES[stringIndex] * Math.pow(2, fret / 12);
@@ -227,20 +239,20 @@
     osc.start(now);
     osc.stop(now + 1.5);
 
-    // 弦の振動アニメーション
     const line = stringLines[stringIndex];
     line.classList.remove('vibrate');
     void line.offsetWidth;
     line.classList.add('vibrate');
   }
 
-  // タッチ状態管理
-  const pointers = new Map();
+  const touches = new Map();
 
+  // 指板の実座標（右寄せ2/3領域）を基準に弦番号を算出
   function getStringIndex(x) {
-    const width = window.innerWidth;
-    const laneWidth = width / 4;
-    return Math.max(0, Math.min(3, Math.floor(x / laneWidth)));
+    const rect = fretboardEl.getBoundingClientRect();
+    const relX = x - rect.left;
+    const laneWidth = rect.width / 4;
+    return Math.max(0, Math.min(3, Math.floor(relX / laneWidth)));
   }
 
   function getFretIndex(y) {
@@ -252,64 +264,92 @@
 
   function getActiveFret(stringIndex) {
     let maxFret = 0;
-    for (const p of pointers.values()) {
-      if (p.area === 'fret' && p.str === stringIndex) {
-        if (p.fret > maxFret) maxFret = p.fret;
+    for (const t of touches.values()) {
+      if (t.area === 'fret' && t.str === stringIndex) {
+        if (t.fret > maxFret) maxFret = t.fret;
       }
     }
     return maxFret;
   }
 
-  // 指板エリア
-  fretboardEl.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
+  function handleStart(id, x, y, area) {
     initAudio();
-    const str = getStringIndex(e.clientX);
-    const fret = getFretIndex(e.clientY);
+    const str = getStringIndex(x);
+    if (area === 'fret') {
+      const fret = getFretIndex(y);
+      const marker = document.createElement('div');
+      marker.className = 'finger-marker';
+      marker.style.left = `${x}px`;
+      marker.style.top = `${y}px`;
+      document.body.appendChild(marker);
+      touches.set(id, { area: 'fret', str, fret, marker });
+    } else if (area === 'pick') {
+      touches.set(id, { area: 'pick', str });
+      playNote(str, getActiveFret(str));
+    }
+  }
 
-    const marker = document.createElement('div');
-    marker.className = 'finger-marker';
-    marker.style.left = `${e.clientX}px`;
-    marker.style.top = `${e.clientY}px`;
-    document.body.appendChild(marker);
-
-    pointers.set(e.pointerId, { area: 'fret', str, fret, marker });
-  });
-
-  window.addEventListener('pointermove', (e) => {
-    const p = pointers.get(e.pointerId);
-    if (!p) return;
-
-    if (p.area === 'fret') {
-      p.str = getStringIndex(e.clientX);
-      p.fret = getFretIndex(e.clientY);
-      p.marker.style.left = `${e.clientX}px`;
-      p.marker.style.top = `${e.clientY}px`;
-    } else if (p.area === 'pick') {
-      const currentStr = getStringIndex(e.clientX);
-      if (currentStr !== p.str) {
-        p.str = currentStr;
+  function handleMove(id, x, y) {
+    const t = touches.get(id);
+    if (!t) return;
+    if (t.area === 'fret') {
+      t.str = getStringIndex(x);
+      t.fret = getFretIndex(y);
+      t.marker.style.left = `${x}px`;
+      t.marker.style.top = `${y}px`;
+    } else if (t.area === 'pick') {
+      const currentStr = getStringIndex(x);
+      if (currentStr !== t.str) {
+        t.str = currentStr;
         playNote(currentStr, getActiveFret(currentStr));
       }
     }
-  });
-
-  function removePointer(e) {
-    const p = pointers.get(e.pointerId);
-    if (p && p.marker) p.marker.remove();
-    pointers.delete(e.pointerId);
   }
-  window.addEventListener('pointerup', removePointer);
-  window.addEventListener('pointercancel', removePointer);
 
-  // ピッキングエリア
-  pickingEl.addEventListener('pointerdown', (e) => {
+  function handleEnd(id) {
+    const t = touches.get(id);
+    if (t && t.marker) t.marker.remove();
+    touches.delete(id);
+  }
+
+  fretboardEl.addEventListener('touchstart', (e) => {
     e.preventDefault();
-    initAudio();
-    const str = getStringIndex(e.clientX);
-    pointers.set(e.pointerId, { area: 'pick', str });
-    playNote(str, getActiveFret(str));
+    for (const touch of e.changedTouches) {
+      handleStart(touch.identifier, touch.clientX, touch.clientY, 'fret');
+    }
+  }, { passive: false });
+
+  pickingEl.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    for (const touch of e.changedTouches) {
+      handleStart(touch.identifier, touch.clientX, touch.clientY, 'pick');
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchmove', (e) => {
+    if (touches.size > 0) e.preventDefault();
+    for (const touch of e.changedTouches) {
+      handleMove(touch.identifier, touch.clientX, touch.clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchend', (e) => {
+    for (const touch of e.changedTouches) {
+      handleEnd(touch.identifier);
+    }
   });
+  window.addEventListener('touchcancel', (e) => {
+    for (const touch of e.changedTouches) {
+      handleEnd(touch.identifier);
+    }
+  });
+
+  if (!('ontouchstart' in window)) {
+    fretboardEl.addEventListener('mousedown', (e) => handleStart('mouse', e.clientX, e.clientY, 'fret'));
+    pickingEl.addEventListener('mousedown', (e) => handleStart('mouse', e.clientX, e.clientY, 'pick'));
+    window.addEventListener('mousemove', (e) => handleMove('mouse', e.clientX, e.clientY));
+    window.addEventListener('mouseup', () => handleEnd('mouse'));
+  }
 </script>
 </body>
 </html>
