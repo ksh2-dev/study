@@ -360,5 +360,54 @@
     }
   }
 
-  function handleEnd(id) {
+    function handleEnd(id) {
     const t = touches.get(id);
+    if (!t) return;
+
+    const str = t.str;
+    if (t.marker) t.marker.remove();
+    touches.delete(id);
+
+    const remainingHighest = getHighestFretOnString(str);
+    if (remainingHighest === -1) {
+      // すべての指が離れた -> 消音
+      stopStringNote(str);
+    } else {
+      // 低い位置に別の指が残っていた -> プリング・オフ
+      changeStringPitch(str, remainingHighest, false);
+    }
+  }
+
+  fretboardEl.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    for (const touch of e.changedTouches) {
+      handleStart(touch.identifier, touch.clientX, touch.clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchmove', (e) => {
+    if (touches.size > 0) e.preventDefault();
+    for (const touch of e.changedTouches) {
+      handleMove(touch.identifier, touch.clientX, touch.clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchend', (e) => {
+    for (const touch of e.changedTouches) {
+      handleEnd(touch.identifier);
+    }
+  });
+  window.addEventListener('touchcancel', (e) => {
+    for (const touch of e.changedTouches) {
+      handleEnd(touch.identifier);
+    }
+  });
+
+  if (!('ontouchstart' in window)) {
+    fretboardEl.addEventListener('mousedown', (e) => handleStart('mouse', e.clientX, e.clientY));
+    window.addEventListener('mousemove', (e) => handleMove('mouse', e.clientX, e.clientY));
+    window.addEventListener('mouseup', () => handleEnd('mouse'));
+  }
+</script>
+</body>
+</html>
