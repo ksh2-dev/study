@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>2-Bar Bend Bass Looper & WAV</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #121212;
+    color: #fff;
+    font-family: sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* 上部コントロールバー（2段構成でコンパクトに配置） */
+  #header {
+    background: #1c1c1c;
+    border-bottom: 1px solid #333;
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+  }
+  button {
+    background: #2e2e2e;
+    color: #fff;
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  button:active {
+    opacity: 0.8;
+  }
+  button.active-green {
+    background: #00c853;
+    color: #000;
+    border-color: #00e676;
+  }
+  button.active-red {
+    background: #d50000;
+    color: #fff;
+    border-color: #ff5252;
+  }
+  button.export-btn {
+    background: #1565c0;
+    border-color: #42a5f5;
+  }
+  .val-display {
+    min-width: 44px;
+    text-align: center;
+    font-weight: bold;
+    color: #00e676;
+  }
+
+  /* 2小節タイムライン・ビジュアライザー */
+  #loop-bar {
+    height: 18px;
+    background: #0a0a0a;
+    border-bottom: 1px solid #333;
+    display: flex;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .beat-cell {
+    flex: 1;
+    border-right: 1px solid #2a2a2a;
+    font-size: 9px;
+    color: #666;
+    display: flex;
+    align-items: center;
+    padding-left: 4px;
+  }
+  .beat-cell:nth-child(4) {
+    border-right: 2px solid #666; /* 1小節目と2小節目の境界 */
+  }
+  #playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0%;
+    width: 2px;
+    background: #ffeb3b;
+    pointer-events: none;
+  }
+
+  /* 鍵盤エリア */
+  #keyboard-container {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    background: #000;
+  }
+  #white-keys {
+    display: flex;
+    width: 100%;
+    height: 100%;
+  }
+  .white-key {
+    flex: 1;
+    height: 100%;
+    background: linear-gradient(180deg, #e0e0e0 0%, #ffffff 15%, #f5f5f5 92%, #cccccc 100%);
+    border-right: 1px solid #888;
+    border-bottom: 4px solid #999;
+    border-radius: 0 0 5px 5px;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 6px;
+    color: #555;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  .white-key.active {
+    background: linear-gradient(180deg, #b9f6ca 0%, #69f0ae 100%);
+    border-bottom-width: 1px;
+  }
+  #black-keys {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 56%;
+    pointer-events: none;
+  }
+  .black-key {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: linear-gradient(180deg, #333 0%, #111 85%, #000 100%);
+    border: 1px solid #000;
+    border-bottom: 5px solid #222;
+    border-radius: 0 0 4px 4px;
+    box-shadow: 2px 3px 5px rgba(0,0,0,0.6);
+  }
+  .black-key.active {
+    background: linear-gradient(180deg, #00c853 0%, #00e676 100%);
+    border-bottom-width: 2px;
+  }
+  .touch-indicator {
+    position: fixed;
+    width: 28px;
+    height: 28px;
+    border: 2px solid #00e676;
+    background: rgba(0, 230, 118, 0.35);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 100;
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <!-- 1段目：ルーパー・クリック・WAV出力 -->
+  <div class="bar-row">
+    <div class="ctrl-group">
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-rec">● Rec</button>
+      <button id="btn-clear">Clear</button>
+      <button id="btn-click" class="active-green">Click: ON</button>
+    </div>
+    <div class="ctrl-group">
+      <span>BPM:</span>
+      <button id="btn-bpm-down">-5</button>
+      <span id="bpm-val" class="val-display" style="min-width:30px;">110</span>
+      <button id="btn-bpm-up">+5</button>
+      <button id="btn-export" class="export-btn">Export WAV</button>
+    </div>
+  </div>
+
+  <!-- 2段目：トランスポーズ・ベンド設定・ステータス -->
+  <div class="bar-row">
+    <div class="ctrl-group">
+      <span>Key:</span>
+      <button id="btn-oct-down">-Oct</button>
+      <button id="btn-semi-down">-1</button>
+      <span id="transpose-val" class="val-display">0 (G1)</span>
+      <button id="btn-semi-up">+1</button>
+      <button id="btn-oct-up">+Oct</button>
+    </div>
+    <div class="ctrl-group">
+      <button id="btn-bend-range">Bend: ±2</button>
+      <span id="status" style="color:#ffeb3b; font-weight:bold;">Ready</span>
+    </div>
+  </div>
+</div>
+
+<!-- 2小節進行バー（8拍） -->
+<div id="loop-bar">
+  <div class="beat-cell">1.1</div>
+  <div class="beat-cell">1.2</div>
+  <div class="beat-cell">1.3</div>
+  <div class="beat-cell">1.4</div>
+  <div class="beat-cell">2.1</div>
+  <div class="beat-cell">2.2</div>
+  <div class="beat-cell">2.3</div>
+  <div class="beat-cell">2.4</div>
+  <div id="playhead"></div>
+</div>
+
+<div id="keyboard-container">
+  <div id="white-keys"></div>
+  <div id="black-keys"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
