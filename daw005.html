@@ -219,7 +219,27 @@
       keyElements.set(i, div);
     }
   }
+  function updateTransposeDisplay() {
+    const rootMidi = BASE_MIDI + transpose;
+    const noteName = NOTE_NAMES[((rootMidi % 12) + 12) % 12];
+    const octave = Math.floor(rootMidi / 12) - 1;
+    const sign = transpose > 0 ? '+' : '';
+    transposeValEl.textContent = `${sign}${transpose} (${noteName}${octave})`;
 
+    // 各白鍵の文字もトランスポーズ後の実際の音名に更新
+    whiteOffsets.forEach((offset) => {
+      const el = keyElements.get(offset);
+      if (el) {
+        const actualMidi = BASE_MIDI + transpose + offset;
+        const actualName = NOTE_NAMES[((actualMidi % 12) + 12) % 12];
+        el.textContent = actualName;
+        // C（ド）とG（ソ）など基準になりやすい音を少し目立たせる
+        el.style.color = actualName === 'C' ? '#00c853' : '#555';
+      }
+    });
+  }
+  updateTransposeDisplay(); // 初期表示の反映
+/*
   function updateTransposeDisplay() {
     const rootMidi = BASE_MIDI + transpose;
     const noteName = NOTE_NAMES[((rootMidi % 12) + 12) % 12];
@@ -227,7 +247,7 @@
     const sign = transpose > 0 ? '+' : '';
     transposeValEl.textContent = `${sign}${transpose} (${noteName}${octave})`;
   }
-
+*/
   document.getElementById('btn-oct-down').onclick = () => { transpose = Math.max(-12, transpose - 12); updateTransposeDisplay(); };
   document.getElementById('btn-oct-up').onclick = () => { transpose = Math.min(24, transpose + 12); updateTransposeDisplay(); };
   document.getElementById('btn-semi-down').onclick = () => { transpose = Math.max(-12, transpose - 1); updateTransposeDisplay(); };
