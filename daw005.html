@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>G-Start 2-Octave Bend Bass</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #121212;
+    color: #fff;
+    font-family: sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* 上部コントロールバー */
+  #header {
+    height: 44px;
+    background: #1c1c1c;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    border-bottom: 1px solid #333;
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button {
+    background: #333;
+    color: #fff;
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  button:active {
+    background: #00e676;
+    color: #000;
+  }
+  #transpose-val {
+    min-width: 48px;
+    text-align: center;
+    font-weight: bold;
+    color: #00e676;
+  }
+  #status {
+    color: #ffeb3b;
+    font-weight: bold;
+  }
+
+  /* 鍵盤エリア */
+  #keyboard-container {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    background: #000;
+  }
+  #white-keys {
+    display: flex;
+    width: 100%;
+    height: 100%;
+  }
+  .white-key {
+    flex: 1;
+    height: 100%;
+    background: linear-gradient(180deg, #e0e0e0 0%, #ffffff 15%, #f5f5f5 92%, #cccccc 100%);
+    border-right: 1px solid #888;
+    border-bottom: 4px solid #999;
+    border-radius: 0 0 5px 5px;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 8px;
+    color: #555;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  .white-key.active {
+    background: linear-gradient(180deg, #b9f6ca 0%, #69f0ae 100%);
+    border-bottom-width: 1px;
+  }
+
+  /* 黒鍵レイヤー */
+  #black-keys {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 58%;
+    pointer-events: none;
+  }
+  .black-key {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: linear-gradient(180deg, #333 0%, #111 85%, #000 100%);
+    border: 1px solid #000;
+    border-bottom: 5px solid #222;
+    border-radius: 0 0 4px 4px;
+    box-shadow: 2px 3px 5px rgba(0,0,0,0.6);
+  }
+  .black-key.active {
+    background: linear-gradient(180deg, #00c853 0%, #00e676 100%);
+    border-bottom-width: 2px;
+  }
+
+  /* タッチ＆ベンド視覚マーカー */
+  .touch-indicator {
+    position: fixed;
+    width: 30px;
+    height: 30px;
+    border: 2px solid #00e676;
+    background: rgba(0, 230, 118, 0.35);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 100;
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div class="ctrl-group">
+    <span>Transpose:</span>
+    <button id="btn-oct-down">-Oct</button>
+    <button id="btn-semi-down">-1</button>
+    <span id="transpose-val">0 (G1)</span>
+    <button id="btn-semi-up">+1</button>
+    <button id="btn-oct-up">+Oct</button>
+  </div>
+  <div class="ctrl-group">
+    <button id="btn-bend-range">Bend: ±2</button>
+    <span id="status">Ready</span>
+  </div>
+</div>
+
+<div id="keyboard-container">
+  <div id="white-keys"></div>
+  <div id="black-keys"></div>
+</div>
+
+<script>
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  // G1 (MIDI 31) から G3 (MIDI 55) までの25半音（白鍵15個・黒鍵10個）
+  const BASE_MIDI = 31;
+  const TOTAL_SEMITONES = 25;
+
+  let transpose = 0;
+  let bendRange = 2; // ±2半音 または ±12半音
+  let audioCtx = null;
+
+  const whiteKeysContainer = document.getElementById('white-keys');
+  const blackKeysContainer = document.getElementById('black-keys');
+  const kbContainer = document.getElementById('keyboard-container');
+  const transposeValEl = document.getElementById('transpose-val');
+  const statusEl = document.getElementById('status');
+
+  const keyElements = new Map(); // offset -> HTMLElement
+
+  // 鍵盤のDOM生成
+  const whiteOffsets = [];
+  for (let i = 0; i < TOTAL_SEMITONES; i++) {
+    const midi = BASE_MIDI + i;
+    const noteInOct = midi % 12;
+    const isBlack = [1, 3, 6, 8, 10].includes(noteInOct);
+    if (!isBlack) {
+      whiteOffsets.push(i);
+    }
+  }
+
+  const numWhite = whiteOffsets.length; // 15個
+  whiteOffsets.forEach((offset, wIndex) => {
+    const div = document.createElement('div');
+    div.className = 'white-key';
+    div.dataset.offset = offset;
+    const noteName = NOTE_NAMES[(BASE_MIDI + offset) % 12];
+    div.textContent = noteName;
+    whiteKeysContainer.appendChild(div);
+    keyElements.set(offset, div);
+  });
+
+  // 黒鍵の配置（白鍵の境界上に配置）
+  let whiteIdxCounter = 0;
+  for (let i = 0; i < TOTAL_SEMITONES; i++) {
+    const midi = BASE_MIDI + i;
+    const noteInOct = midi % 12;
+    const isBlack = [1, 3, 6, 8, 10].includes(noteInOct);
+    if (!isBlack) {
+      whiteIdxCounter++;
+    } else {
+      const div = document.createElement('div');
+      div.className = 'black-key';
+      div.dataset.offset = i;
+      const whiteWidthPct = 100 / numWhite;
+      const blackWidthPct = whiteWidthPct * 0.62;
+      const leftPct = (whiteIdxCounter * whiteWidthPct) - (blackWidthPct / 2);
+      div.style.width = `${blackWidthPct}%`;
+      div.style.left = `${leftPct}%`;
+      blackKeysContainer.appendChild(div);
+      keyElements.set(i, div);
+    }
+  }
+
+  function updateTransposeDisplay() {
+    const rootMidi = BASE_MIDI + transpose;
+    const noteName = NOTE_NAMES[((rootMidi % 12) + 12) % 12];
+    const octave = Math.floor(rootMidi / 12) - 1;
+    const sign = transpose > 0 ? '+' : '';
+    transposeValEl.textContent = `${sign}${transpose} (${noteName}${octave})`;
+  }
+
+  document.getElementById('btn-oct-down').onclick = () => { transpose = Math.max(-12, transpose - 12); updateTransposeDisplay(); };
+  document.getElementById('btn-oct-up').onclick = () => { transpose = Math.min(24, transpose + 12); updateTransposeDisplay(); };
+  document.getElementById('btn-semi-down').onclick = () => { transpose = Math.max(-12, transpose - 1); updateTransposeDisplay(); };
+  document.getElementById('btn-semi-up').onclick = () => { transpose = Math.min(24, transpose + 1); updateTransposeDisplay(); };
+
+  const btnBendRange = document.getElementById('btn-bend-range');
+  btnBendRange.onclick = () => {
+    bendRange = bendRange === 2 ? 12 : 2;
+    btnBendRange.textContent = `Bend: ±${bendRange}`;
+  };
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    statusEl.textContent = "ON";
+    statusEl.style.color = "#00e676";
+  }
+
+  function midiToFreq(midiFloat) {
+    return 440 * Math.pow(2, (midiFloat - 69) / 12);
+  }
+
+  // タッチIDごとのポリフォニック音源管理
+  const activeVoices = new Map();
+
+  // 座標から鍵盤オフセット（0〜24）を取得
+  function getKeyOffsetAt(x, y) {
+    const rect = kbContainer.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(rect.width - 1, x - rect.left));
+    const relY = Math.max(0, Math.min(rect.height - 1, y - rect.top));
+
+    // 上部58%以内なら黒鍵の当たり判定を優先
+    if (relY < rect.height * 0.58) {
+      const blackKeys = blackKeysContainer.children;
+      for (let i = 0; i < blackKeys.length; i++) {
+        const bRect = blackKeys[i].getBoundingClientRect();
+        if (x >= bRect.left && x <= bRect.right) {
+          return parseInt(blackKeys[i].dataset.offset, 10);
+        }
+      }
+    }
+
+    // それ以外は白鍵
+    const whiteWidth = rect.width / numWhite;
+    const wIndex = Math.min(numWhite - 1, Math.floor(relX / whiteWidth));
+    return whiteOffsets[wIndex];
+  }
+
+  // 横位置から連続ピッチ（フレットレス風グライド用）を算出
+  function getContinuousOffsetAt(x) {
+    const rect = kbContainer.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(rect.width, x - rect.left));
+    const whiteWidth = rect.width / numWhite;
+    const exactWhitePos = relX / whiteWidth;
+    const wIdx = Math.min(numWhite - 1, Math.floor(exactWhitePos));
+    const frac = exactWhitePos - wIdx;
+
+    const currentOffset = whiteOffsets[wIdx];
+    const nextOffset = wIdx + 1 < numWhite ? whiteOffsets[wIdx + 1] : currentOffset;
+    return currentOffset + (nextOffset - currentOffset) * frac;
+  }
+
+  function createVoice(id, x, y) {
+    initAudio();
+    const keyOffset = getKeyOffsetAt(x, y);
+    const basePitch = BASE_MIDI + transpose + keyOffset;
+    const freq = midiToFreq(basePitch);
+    const now = audioCtx.currentTime;
+
+    // メインオシレーター（ノコギリ波）＋サブオクターブ（三角波）
+    const oscMain = audioCtx.createOscillator();
+    const oscSub = audioCtx.createOscillator();
+    const subGain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+    const masterGain = audioCtx.createGain();
+
+    oscMain.type = 'sawtooth';
+    oscMain.frequency.setValueAtTime(freq, now);
+
+    oscSub.type = 'triangle';
+    oscSub.frequency.setValueAtTime(freq * 0.5, now);
+    subGain.gain.setValueAtTime(0.45, now);
+
+    filter.type = 'lowpass';
+    filter.Q.setValueAtTime(2.5, now);
+    filter.frequency.setValueAtTime(1300, now);
+    filter.frequency.exponentialRampToValueAtTime(320, now + 0.35);
+
+    masterGain.gain.setValueAtTime(0.01, now);
+    masterGain.gain.linearRampToValueAtTime(0.55, now + 0.012);
+    masterGain.gain.exponentialRampToValueAtTime(0.25, now + 1.5);
+
+    oscMain.connect(filter);
+    oscSub.connect(subGain);
+    subGain.connect(filter);
+    filter.connect(masterGain);
+    masterGain.connect(audioCtx.destination);
+
+    oscMain.start(now);
+    oscSub.start(now);
+
+    const keyEl = keyElements.get(keyOffset);
+    if (keyEl) keyEl.classList.add('active');
+
+    const indicator = document.createElement('div');
+    indicator.className = 'touch-indicator';
+    indicator.style.left = `${x}px`;
+    indicator.style.top = `${y}px`;
+    document.body.appendChild(indicator);
+
+    activeVoices.set(id, {
+      oscMain,
+      oscSub,
+      filter,
+      masterGain,
+      startX: x,
+      startY: y,
+      initialKeyOffset: keyOffset,
+      activeKeyEl: keyEl,
+      indicator
+    });
+  }
+
+  function updateVoice(id, x, y) {
+    const v = activeVoices.get(id);
+    if (!v) return;
+
+    v.indicator.style.left = `${x}px`;
+    v.indicator.style.top = `${y}px`;
+
+    const rect = kbContainer.getBoundingClientRect();
+    const deltaX = Math.abs(x - v.startX);
+    const deltaY = v.startY - y; // 上（奥）へ動かすとプラス
+
+    // 縦ベンド量（画面高さの45%移動で最大ベンド幅に到達）
+    const maxSlidePx = rect.height * 0.45;
+    const normalizedY = Math.max(-1, Math.min(1, deltaY / maxSlidePx));
+    const verticalBendSemitones = normalizedY * bendRange;
+
+    // 横方向へ大きく動いた場合は連続グライド、その場付近なら押さえた鍵盤基準
+    let targetOffset = v.initialKeyOffset;
+    const currentKeyOffset = getKeyOffsetAt(x, y);
+
+    if (currentKeyOffset !== v.initialKeyOffset && deltaX > 15) {
+      targetOffset = getContinuousOffsetAt(x);
+      // 鍵盤のハイライト更新
+      const newKeyEl = keyElements.get(currentKeyOffset);
+      if (v.activeKeyEl !== newKeyEl) {
+        if (v.activeKeyEl) v.activeKeyEl.classList.remove('active');
+        if (newKeyEl) newKeyEl.classList.add('active');
+        v.activeKeyEl = newKeyEl;
+      }
+    }
+
+    const totalMidi = BASE_MIDI + transpose + targetOffset + verticalBendSemitones;
+    const newFreq = midiToFreq(totalMidi);
+    const now = audioCtx.currentTime;
+
+    v.oscMain.frequency.setTargetAtTime(newFreq, now, 0.012);
+    v.oscSub.frequency.setTargetAtTime(newFreq * 0.5, now, 0.012);
+
+    // 奥へ押す（ベンドアップ）ほどフィルターを開いて明るい音にする
+    const extraCutoff = Math.max(0, normalizedY) * 1400;
+    v.filter.frequency.setTargetAtTime(320 + extraCutoff, now, 0.02);
+  }
+
+  function releaseVoice(id) {
+    const v = activeVoices.get(id);
+    if (!v) return;
+
+    if (v.activeKeyEl) v.activeKeyEl.classList.remove('active');
+    if (v.indicator) v.indicator.remove();
+
+    const now = audioCtx.currentTime;
+    v.masterGain.gain.cancelScheduledValues(now);
+    v.masterGain.gain.setValueAtTime(v.masterGain.gain.value, now);
+    v.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.05);
+    v.oscMain.stop(now + 0.06);
+    v.oscSub.stop(now + 0.06);
+
+    activeVoices.delete(id);
+  }
+
+  // Touch Events
+  kbContainer.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      createVoice(t.identifier, t.clientX, t.clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchmove', (e) => {
+    if (activeVoices.size > 0) e.preventDefault();
+    for (const t of e.changedTouches) {
+      updateVoice(t.identifier, t.clientX, t.clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) {
+      releaseVoice(t.identifier);
+    }
+  });
+  window.addEventListener('touchcancel', (e) => {
+    for (const t of e.changedTouches) {
+      releaseVoice(t.identifier);
+    }
+  });
+
+  // PCマウス確認用
+  if (!('ontouchstart' in window)) {
+    kbContainer.addEventListener('mousedown', (e) => createVoice('mouse', e.clientX, e.clientY));
+    window.addEventListener('mousemove', (e) => updateVoice('mouse', e.clientX, e.clientY));
+    window.addEventListener('mouseup', () => releaseVoice('mouse'));
+  }
+</script>
+</body>
+</html>
